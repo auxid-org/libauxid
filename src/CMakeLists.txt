@@ -36,8 +36,8 @@ function(_auxid_check_arithmetic target)
     if(AUXID_CHECKED_ARITHMETIC)
         set(kinds "signed-integer-overflow,integer-divide-by-zero,shift-exponent,float-cast-overflow,array-bounds")
         target_compile_options(${target} PUBLIC
-            "$<$<COMPILE_LANGUAGE:CXX>:-fsanitize=${kinds}>"
-            "$<$<COMPILE_LANGUAGE:CXX>:-fsanitize-trap=${kinds}>"
+            "$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-fsanitize=${kinds}>"
+            "$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-fsanitize-trap=${kinds}>"
         )
         # Otherwise the compiler may remove a loop that never ends, and the code after it.
         if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
@@ -45,10 +45,10 @@ function(_auxid_check_arithmetic target)
         else()
             set(loops "-fno-finite-loops")
         endif()
-        target_compile_options(${target} PUBLIC "$<$<COMPILE_LANGUAGE:CXX>:${loops}>")
+        target_compile_options(${target} PUBLIC "$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:${loops}>")
         # A large frame must not skip the guard page at the end of the stack. Clang only knows this for Linux.
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            target_compile_options(${target} PUBLIC "$<$<COMPILE_LANGUAGE:CXX>:-fstack-clash-protection>")
+            target_compile_options(${target} PUBLIC "$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-fstack-clash-protection>")
         # On macOS the compiler refuses a larger frame instead. Sanitizers make frames larger.
         elseif(APPLE AND (NOT AUXID_SANITIZER OR AUXID_SANITIZER STREQUAL "OFF"))
             set(page 16384)
@@ -56,8 +56,8 @@ function(_auxid_check_arithmetic target)
                 set(page 4096)
             endif()
             target_compile_options(${target} PUBLIC
-                "$<$<COMPILE_LANGUAGE:CXX>:-Wframe-larger-than=${page}>"
-                "$<$<COMPILE_LANGUAGE:CXX>:-Werror=frame-larger-than>"
+                "$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-Wframe-larger-than=${page}>"
+                "$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-Werror=frame-larger-than>"
             )
         endif()
     endif()
@@ -82,13 +82,13 @@ function(_auxid_configure_library target)
         "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/auxid/vendor>"
     )
 
-    target_compile_options(${target} PUBLIC ${AUXID_CXX_FLAGS_NO_EXCEPTIONS} $<$<COMPILE_LANGUAGE:CXX>:${AUXID_CXX_FLAGS_NO_RTTI}>)
+    target_compile_options(${target} PUBLIC ${AUXID_CXX_FLAGS_NO_EXCEPTIONS} $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:${AUXID_CXX_FLAGS_NO_RTTI}>)
 
     # The vendored {fmt} requires UTF-8 string literals with clang-cl (a static_assert in fmt/base.h).
     # PUBLIC because importers compile auxid.containers, which includes fmt, themselves, and
     # code that includes <auxid/format.hpp> includes it too.
     if(MSVC)
-        target_compile_options(${target} PUBLIC $<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
+        target_compile_options(${target} PUBLIC $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:/utf-8>)
     endif()
 
     target_compile_options(${target} PRIVATE -Wno-TU-local-entity-exposure)
@@ -125,10 +125,10 @@ _auxid_check_arithmetic(libauxid-core)
 
 # libc++'s checks stop with a trap instruction and need no library. libstdc++'s call a function
 # that a freestanding program does not have, so they stay off here, also without optimization.
-target_compile_definitions(libauxid-core PUBLIC $<$<COMPILE_LANGUAGE:CXX>:_GLIBCXX_NO_ASSERTIONS>)
+target_compile_definitions(libauxid-core PUBLIC $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:_GLIBCXX_NO_ASSERTIONS>)
 if(AUXID_STDLIB_HARDENING)
     target_compile_definitions(libauxid-core PUBLIC
-        $<$<COMPILE_LANGUAGE:CXX>:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST>
+        $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST>
     )
 endif()
 
@@ -165,7 +165,7 @@ if(NOT _auxid_std_module_json AND NOT MSVC)
     endforeach()
 endif()
 if(NOT MSVC AND NOT _auxid_std_module_json AND NOT CMAKE_CXX_COMPILER_IMPORT_STD)
-    target_compile_options(libauxid-core PUBLIC $<$<COMPILE_LANGUAGE:CXX>:-ffreestanding>)
+    target_compile_options(libauxid-core PUBLIC $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-ffreestanding>)
 elseif(NOT MSVC)
     message(STATUS "Auxid: the toolchain ships a std module; libauxid-core is built without -ffreestanding")
     # Without -ffreestanding, Clang turns memcmp(...) == 0 into bcmp(), which is not among the
@@ -173,7 +173,7 @@ elseif(NOT MSVC)
     # -fno-builtin-bcmp would not, because Clang drops it when it compiles a module interface
     # from its .pcm (clang 21). Auxid calls __builtin_memcpy and friends explicitly, so those
     # are still inlined. PUBLIC for the same reason as -ffreestanding.
-    target_compile_options(libauxid-core PUBLIC $<$<COMPILE_LANGUAGE:CXX>:-fno-builtin>)
+    target_compile_options(libauxid-core PUBLIC $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-fno-builtin>)
 endif()
 
 message(STATUS "Auxid: libauxid-core (freestanding) enabled")
@@ -265,8 +265,8 @@ _auxid_check_arithmetic(libauxid)
 # ignores the other's macro.
 if(AUXID_STDLIB_HARDENING)
     target_compile_definitions(libauxid PUBLIC
-        $<$<COMPILE_LANGUAGE:CXX>:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST>
-        $<$<COMPILE_LANGUAGE:CXX>:_GLIBCXX_ASSERTIONS>
+        $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST>
+        $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:_GLIBCXX_ASSERTIONS>
     )
 endif()
 
