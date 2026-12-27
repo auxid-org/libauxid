@@ -85,7 +85,7 @@ protected:
     AU_NEEDS_TRUSTED("as with ExclusiveLock. After acquire_shared(), nobody gets out of acquire() before "
                      "release_shared(), and each sees what the last writer wrote")
 
-    constexpr SharedLock()
+    AU_TRUSTED("whoever uses it promises the same") constexpr SharedLock()
     {
     }
 
