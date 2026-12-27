@@ -98,6 +98,7 @@ auto parse(std::span<const std::uint8_t> data) -> std::optional<Header>
 | | |
 | --- | --- |
 | `Locked<T, Lock>` | A value behind the kernel's own lock. The lock is the only way to it |
+| `SharedLocked<T, Lock>` | The same behind a lock that many can hold at once to read |
 | `DeviceMemory`, `DeviceRegister<T>` | The registers of a device. Only the place where they are mapped is trusted |
 | `UserPointer<T, Space>` | An address from user mode. It can only be copied from and to |
 | `PhysicalAddress`, `VirtualAddress` | Two types, so that nobody mixes them up |
@@ -128,6 +129,10 @@ auto take_vector(std::uint8_t vector) -> bool
 ```
 
 The global is `const`, because `lock()` is what gives the right to change the value. Nothing finds a lock that is taken twice on one CPU, or two locks in the wrong order, so `acquire()` should stop the system in the first case. A guard without a name lives until the end of its statement, so do not take the same lock twice in one.
+
+**A lock with readers** derives from `SharedLock` and also has `acquire_shared()` and `release_shared()`. With `SharedLocked<T, Lock>`, `lock()` gives the right to change the value, and `share()` gives many the right to read it at the same time. So `T` has to be `AU_SYNC` as well. No guard turns into the other kind: let go of it, take the lock again, and check again what was true before.
+
+Many kernels let one thread take such a lock again, for example an `ERESOURCE` of Windows. That is wrong here: with two exclusive guards there are two ways to change one value. So `acquire()` and `acquire_shared()` have to stop the system if the thread has the lock already. A function that is called with the lock held takes the value (`Tree &` or `const Tree &`) as a parameter.
 
 **User mode.** The kernel says once how it copies, and refuses there what is not all memory of user mode. After that, every use is Strict:
 

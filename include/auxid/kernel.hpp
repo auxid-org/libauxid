@@ -11,6 +11,7 @@
 // mode without trusted code of its own. A plain header, for code with and without `import auxid;`.
 //
 //   Locked<T, Lock>              A value behind the kernel's own lock. The lock is the only way to it.
+//   SharedLocked<T, Lock>        The same behind a lock that many can hold at once to read
 //   DeviceMemory, DeviceRegister The registers of a device
 //   UserPointer<T, Space>        An address from user mode. It can only be copied from and to, and never followed.
 //   PhysicalAddress, VirtualAddress  Two types, so that nobody mixes them up
@@ -47,7 +48,8 @@ namespace au::kernel
   //   };
   //
   // Taking a lock twice on one CPU has to stop the system in acquire(). Neither the validator nor Locked notices it.
-  class ExclusiveLock
+  class AU_SEND("who derives from it promises a lock, which is for several CPUs")
+      AU_SYNC("who derives from it promises a lock, which is for several CPUs") ExclusiveLock
   {
 public:
     ExclusiveLock(const ExclusiveLock &) = delete;
@@ -71,7 +73,33 @@ protected:
     requires requires { lock.release(); } || requires { lock.release(lock.acquire()); };
   };
 
+  // What a lock derives from that also lets many in at once, as long as they only read. Next to acquire() and
+  // release() it has acquire_shared() and release_shared(), which work in the same way.
+  //
+  // Taking it twice in one thread has to stop the system here as well, in every combination: a shared one that waits
+  // for a writer that waits for the first shared one never ends, and two exclusive ones could change the same value.
+  class AU_SEND("who derives from it promises a lock, which is for several CPUs")
+      AU_SYNC("who derives from it promises a lock, which is for several CPUs") SharedLock : public ExclusiveLock
+  {
+protected:
+    AU_NEEDS_TRUSTED("as with ExclusiveLock. After acquire_shared(), nobody gets out of acquire() before "
+                     "release_shared(), and each sees what the last writer wrote")
+
+    constexpr SharedLock()
+    {
+    }
+
+    ~SharedLock() = default;
+  };
+
+  template<typename L>
+  concept SharedLockPolicy = LockPolicy<L> && std::derived_from<L, SharedLock> && requires(const L &lock) {
+    lock.acquire_shared();
+    requires requires { lock.release_shared(); } || requires { lock.release_shared(lock.acquire_shared()); };
+  };
+
   template<typename T, LockPolicy L> class Locked;
+  template<typename T, SharedLockPolicy L> class SharedLocked;
 
   // The value of a Locked that is held. Lets go of the lock at the end of its scope.
   template<typename T, LockPolicy L> class [[nodiscard]] AU_LIFETIME(lock) LockGuard
@@ -138,6 +166,61 @@ private:
     State m_state{};
   };
 
+  // The value of a SharedLocked that is held to read it. Lets go of the lock at the end of its scope.
+  template<typename T, SharedLockPolicy L> class [[nodiscard]] AU_LIFETIME(lock) SharedGuard
+  {
+    struct Nothing
+    {
+    };
+
+    static constexpr bool HAS_STATE = !std::is_void_v<decltype(std::declval<const L &>().acquire_shared())>;
+    using State = std::conditional_t<HAS_STATE, decltype(std::declval<const L &>().acquire_shared()), Nothing>;
+    static_assert(!HAS_STATE || (std::is_trivially_copyable_v<State> && !std::is_reference_v<State>),
+                  "acquire_shared() gives a small value, such as the interrupt level from before");
+
+public:
+    SharedGuard(const SharedGuard &) = delete;
+    auto operator=(const SharedGuard &) -> SharedGuard & = delete;
+
+    ~SharedGuard()
+    {
+      AU_TRUSTED("taken by the constructor, and what is locked outlives its guard")
+      {
+        if constexpr (HAS_STATE)
+          m_locked.m_lock.release_shared(m_state);
+        else
+          m_locked.m_lock.release_shared();
+      }
+    }
+
+    [[nodiscard]] auto operator*() const -> const T &
+    {
+      AU_TRUSTED("nobody changes the value while this guard exists") return m_locked.m_value;
+    }
+
+    [[nodiscard]] auto operator->() const -> const T *
+    {
+      AU_TRUSTED("nobody changes the value while this guard exists") return &m_locked.m_value;
+    }
+
+private:
+    friend class SharedLocked<T, L>;
+
+    explicit SharedGuard(const Locked<T, L> &AU_IN(lock) locked) : m_locked(locked)
+    {
+      AU_TRUSTED("made to be used by several CPUs")
+      {
+        if constexpr (HAS_STATE)
+          m_state = m_locked.m_lock.acquire_shared();
+        else
+          m_locked.m_lock.acquire_shared();
+      }
+    }
+
+    const Locked<T, L> &AU_IN(lock) m_locked;
+    State m_state{};
+  };
+
   // A value that only one CPU at a time can use:
   //
   //   constinit const Locked<VectorTable, SpinLock> g_vectors;
@@ -172,10 +255,50 @@ public:
 
 private:
     friend class LockGuard<T, L>;
+    template<typename U, SharedLockPolicy M> friend class SharedGuard;
 
     // Not trusted, so that a lock whose constructor makes no promise is noticed.
     L m_lock{};
     AU_TRUSTED("only reached through a LockGuard, so by the one that holds m_lock") mutable T m_value {};
+  };
+
+  // A value that one CPU at a time can change, or many can read:
+  //
+  //   constinit const SharedLocked<Tree, ReaderWriterLock> g_tree;
+  //
+  //   auto tree = g_tree.lock();         // to change it
+  //   const auto tree = g_tree.share();  // to read it
+  //
+  // Unlike a Locked, it needs a T that several CPUs can read at the same time (AU_SYNC). A guard cannot be turned from
+  // one kind into the other: let go of it, take the lock again, and check again what was true before.
+  template<typename T, SharedLockPolicy L>
+  class AU_SEND("owns its value", send) AU_SYNC("one CPU at a time changes the value, or many read it") SharedLocked
+  {
+public:
+    constexpr SharedLocked()
+      requires std::default_initializable<T>
+    = default;
+
+    constexpr explicit SharedLocked(T value) : m_locked(std::move(value))
+    {
+    }
+
+    ~SharedLocked() = default;
+    SharedLocked(const SharedLocked &) = delete;
+    auto operator=(const SharedLocked &) -> SharedLocked & = delete;
+
+    [[nodiscard]] auto lock() const -> LockGuard<T, L>
+    {
+      return m_locked.lock();
+    }
+
+    [[nodiscard]] auto share() const -> SharedGuard<T, L>
+    {
+      return SharedGuard<T, L>(m_locked);
+    }
+
+private:
+    Locked<T, L> m_locked;
   };
 
   // ---- Devices

@@ -13,6 +13,7 @@
 #include <auxid/kernel.hpp>
 #include <auxid/macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -76,6 +77,68 @@ public:
     static inline int s_held = 0;
   };
 
+  // Counts its readers, and stops at everything that would have to wait.
+  class ReaderWriterLock final : public kernel::SharedLock
+  {
+public:
+    constexpr ReaderWriterLock()
+    {
+    }
+
+    auto acquire() const -> void
+    {
+      if (int free = 0; !m_users.compare_exchange_strong(free, WRITER))
+        panic("ReaderWriterLock::acquire: somebody has it");
+    }
+
+    auto release() const -> void
+    {
+      if (m_users.exchange(0) != WRITER)
+        panic("ReaderWriterLock::release: nobody writes");
+    }
+
+    // How many had it before.
+    [[nodiscard]] auto acquire_shared() const -> int
+    {
+      const int before = m_users.fetch_add(1);
+      if (before < 0)
+        panic("ReaderWriterLock::acquire_shared: somebody writes");
+      s_most_readers = std::max(s_most_readers, before + 1);
+      return before;
+    }
+
+    auto release_shared(int before) const -> void
+    {
+      if (m_users.fetch_sub(1) < before)
+        panic("ReaderWriterLock::release_shared: another state than acquire_shared() gave");
+    }
+
+    static inline int s_most_readers = 0;
+
+private:
+    static constexpr int WRITER = -1000;
+    mutable std::atomic<int> m_users{0};
+  };
+
+  // Has no value of its own to begin with.
+  struct Named
+  {
+    explicit constexpr Named(i32 of) : id(of)
+    {
+    }
+
+    i32 id;
+  };
+
+  template<typename G>
+  concept Changes = requires(G guard) { *guard = 1; };
+
+  static_assert(kernel::SharedLockPolicy<ReaderWriterLock> && !kernel::SharedLockPolicy<SpinLock>);
+  static_assert(Changes<kernel::LockGuard<i32, ReaderWriterLock>>);
+  static_assert(!Changes<kernel::SharedGuard<i32, ReaderWriterLock>>);
+  static_assert(!std::is_copy_constructible_v<kernel::SharedGuard<i32, ReaderWriterLock>>);
+
+  constinit const kernel::SharedLocked<Named, ReaderWriterLock> g_named(Named(3));
   constinit const kernel::Locked<i32, SpinLock> g_count(1);
   constinit const Mutex<i32> g_hosted_count(1);
   constinit const Atomic<u32> g_atomic(3);
@@ -155,6 +218,7 @@ public:
       add_test("locked_counts_right", [this] { return locked_counts_right(); });
 #endif
       add_test("lock_is_released", [this] { return lock_is_released(); });
+      add_test("many_can_read", [this] { return many_can_read(); });
       add_test("global_mutex", [this] { return global_mutex(); });
       add_test("device_registers", [this] { return device_registers(); });
       add_test("user_pointer", [this] { return user_pointer(); });
@@ -239,6 +303,25 @@ public:
       if (!CHECK_EQ(CountingLock::s_held, 0) || !CHECK((*pair.lock())[1] == 5))
         return false;
       return CHECK_EQ(CountingLock::s_held, 0);
+    }
+
+    auto many_can_read() -> bool
+    {
+      const kernel::SharedLocked<std::array<u8, 2>, ReaderWriterLock> pair;
+      {
+        auto writer = pair.lock();
+        (*writer)[1] = 5;
+      }
+      {
+        const auto one = pair.share();
+        const auto two = pair.share();
+        if (!CHECK_EQ(ReaderWriterLock::s_most_readers, 2) || !CHECK((*one)[1] == 5 && two->size() == 2))
+          return false;
+      }
+      // Stops the program if a reader is still there.
+      (*pair.lock())[0] = 6;
+      g_named.lock()->id += 1;
+      return CHECK((*pair.share())[0] == 6) && CHECK_EQ(g_named.share()->id, 4);
     }
 
     auto global_mutex() -> bool
