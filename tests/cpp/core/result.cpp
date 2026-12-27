@@ -98,6 +98,29 @@ namespace
     return first + AU_TRY(half(AU_TRY(half(x)))) + length;
   }
 
+  /// As ComPtr of Windows, which frees what it holds when somebody asks for its address.
+  struct HasOwnAddressOf
+  {
+    i32 value = 0;
+
+    HasOwnAddressOf() = default;
+    explicit HasOwnAddressOf(i32 v) : value(v)
+    {
+    }
+    HasOwnAddressOf(const HasOwnAddressOf &) = default;
+    HasOwnAddressOf(HasOwnAddressOf &&) = default;
+    auto operator=(const HasOwnAddressOf &) -> HasOwnAddressOf & = default;
+    auto operator=(HasOwnAddressOf &&) -> HasOwnAddressOf & = default;
+    // Not trivial, so that the containers have to call it.
+    ~HasOwnAddressOf()
+    {
+      value = -1;
+    }
+
+    auto operator&() -> void = delete;
+    auto operator&() const -> void = delete;
+  };
+
   struct ResultBlock final : test::Block
   {
     [[nodiscard]] auto get_name() const -> const char * override
@@ -105,11 +128,34 @@ namespace
       return "core::result";
     }
 
+    auto own_address_of() -> bool
+    {
+      Result<HasOwnAddressOf> result(HasOwnAddressOf(1));
+      Result<HasOwnAddressOf> other = fail("nothing");
+      other = result;
+      bool ok = check(other.is_ok() && other.unwrap().value == 1, "in a result");
+      other = fail("nothing");
+      ok &= check(other.is_err(), "and out of it");
+
+      Option<HasOwnAddressOf> option(HasOwnAddressOf(2));
+      const Option<HasOwnAddressOf> copy = option;
+      option = nullopt;
+      ok &= check(copy.has_value() && copy->value == 2 && !option.has_value(), "in an option");
+
+      Vec<HasOwnAddressOf> vec;
+      for (i32 i = 0; i < 20; ++i)
+        vec.push_back(HasOwnAddressOf(i));
+      vec.resize(10);
+      const Vec<HasOwnAddressOf> moved = std::move(vec);
+      return ok & check(moved.size() == 10 && moved[9].value == 9, "in a vector");
+    }
+
     auto declare_tests() -> void override
     {
       add_test("discard_before_else", [this] {
         return check(discard_in_if(true).is_ok() && discard_in_if(false).is_err(), "the right branch ran");
       });
+      add_test("own_address_of", [this] { return own_address_of(); });
       add_test("ok", [this] { return ok(); });
       add_test("err", [this] { return err(); });
       add_test("error_type", [this] { return error_type(); });

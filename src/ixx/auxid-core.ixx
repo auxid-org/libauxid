@@ -297,15 +297,15 @@ public:
     AU_IMPLICIT constexpr ResultT(const std::expected<T, E> &exp) : m_is_ok(exp.has_value())
     {
       // SAFETY: construction sets m_is_ok and builds the member it names.
-      AU_UNSAFE if (m_is_ok) au::construct_at(&m_val, *exp);
-      else au::construct_at(&m_err, exp.error());
+      AU_UNSAFE if (m_is_ok) au::construct_at(std::addressof(m_val), *exp);
+      else au::construct_at(std::addressof(m_err), exp.error());
     }
 
     AU_IMPLICIT constexpr ResultT(std::expected<T, E> &&exp) : m_is_ok(exp.has_value())
     {
       // SAFETY: construction sets m_is_ok and builds the member it names.
-      AU_UNSAFE if (m_is_ok) au::construct_at(&m_val, std::move(*exp));
-      else au::construct_at(&m_err, std::move(exp.error()));
+      AU_UNSAFE if (m_is_ok) au::construct_at(std::addressof(m_val), std::move(*exp));
+      else au::construct_at(std::addressof(m_err), std::move(exp.error()));
     }
 
     AU_IMPLICIT [[nodiscard]] constexpr operator std::expected<T, E>() const &
@@ -331,12 +331,12 @@ public:
       AU_UNSAFE if (m_is_ok)
       {
         if constexpr (!std::is_trivially_destructible_v<T>)
-          au::destroy_at(&m_val);
+          au::destroy_at(std::addressof(m_val));
       }
       else
       {
         if constexpr (!std::is_trivially_destructible_v<E>)
-          au::destroy_at(&m_err);
+          au::destroy_at(std::addressof(m_err));
       }
     }
 
@@ -345,8 +345,8 @@ public:
         : m_is_ok(other.m_is_ok)
     {
       // SAFETY: m_is_ok is copied from other, so both name the same member.
-      AU_UNSAFE if (m_is_ok) au::construct_at(&m_val, other.m_val);
-      else au::construct_at(&m_err, other.m_err);
+      AU_UNSAFE if (m_is_ok) au::construct_at(std::addressof(m_val), other.m_val);
+      else au::construct_at(std::addressof(m_err), other.m_err);
     }
 
     constexpr ResultT(ResultT &&other) noexcept
@@ -354,8 +354,8 @@ public:
         : m_is_ok(other.m_is_ok)
     {
       // SAFETY: m_is_ok is copied from other, so both name the same member.
-      AU_UNSAFE if (m_is_ok) au::construct_at(&m_val, std::move(other.m_val));
-      else au::construct_at(&m_err, std::move(other.m_err));
+      AU_UNSAFE if (m_is_ok) au::construct_at(std::addressof(m_val), std::move(other.m_val));
+      else au::construct_at(std::addressof(m_err), std::move(other.m_err));
     }
 
     constexpr auto operator=(const ResultT &other) -> ResultT &
@@ -379,14 +379,14 @@ public:
         if (m_is_ok)
         {
           if constexpr (!std::is_trivially_destructible_v<T>)
-            au::destroy_at(&m_val);
-          au::construct_at(&m_err, other.m_err);
+            au::destroy_at(std::addressof(m_val));
+          au::construct_at(std::addressof(m_err), other.m_err);
         }
         else
         {
           if constexpr (!std::is_trivially_destructible_v<E>)
-            au::destroy_at(&m_err);
-          au::construct_at(&m_val, other.m_val);
+            au::destroy_at(std::addressof(m_err));
+          au::construct_at(std::addressof(m_val), other.m_val);
         }
         m_is_ok = other.m_is_ok;
       }
@@ -414,14 +414,14 @@ public:
         if (m_is_ok)
         {
           if constexpr (!std::is_trivially_destructible_v<T>)
-            au::destroy_at(&m_val);
-          au::construct_at(&m_err, std::move(other.m_err));
+            au::destroy_at(std::addressof(m_val));
+          au::construct_at(std::addressof(m_err), std::move(other.m_err));
         }
         else
         {
           if constexpr (!std::is_trivially_destructible_v<E>)
-            au::destroy_at(&m_err);
-          au::construct_at(&m_val, std::move(other.m_val));
+            au::destroy_at(std::addressof(m_err));
+          au::construct_at(std::addressof(m_val), std::move(other.m_val));
         }
         m_is_ok = other.m_is_ok;
       }
@@ -544,7 +544,7 @@ public:
     constexpr ResultT(ResultT &&other) noexcept : m_is_ok(other.m_is_ok)
     {
       // SAFETY: m_is_ok is copied from other, so both name the same member.
-      AU_UNSAFE if (!m_is_ok) au::construct_at(&m_err, std::move(other.m_err));
+      AU_UNSAFE if (!m_is_ok) au::construct_at(std::addressof(m_err), std::move(other.m_err));
     }
 
     constexpr ResultT(const ResultT &other)
@@ -552,7 +552,7 @@ public:
         : m_is_ok(other.m_is_ok)
     {
       // SAFETY: m_is_ok is copied from other, so both name the same member.
-      AU_UNSAFE if (!m_is_ok) au::construct_at(&m_err, other.m_err);
+      AU_UNSAFE if (!m_is_ok) au::construct_at(std::addressof(m_err), other.m_err);
     }
 
     constexpr auto operator=(const ResultT &other) -> ResultT &
@@ -571,10 +571,10 @@ public:
         if (!m_is_ok)
         {
           if constexpr (!std::is_trivially_destructible_v<E>)
-            au::destroy_at(&m_err);
+            au::destroy_at(std::addressof(m_err));
         }
         if (!other.m_is_ok)
-          au::construct_at(&m_err, other.m_err);
+          au::construct_at(std::addressof(m_err), other.m_err);
         m_is_ok = other.m_is_ok;
       }
       return *this;
@@ -596,10 +596,10 @@ public:
         if (!m_is_ok)
         {
           if constexpr (!std::is_trivially_destructible_v<E>)
-            au::destroy_at(&m_err);
+            au::destroy_at(std::addressof(m_err));
         }
         if (!other.m_is_ok)
-          au::construct_at(&m_err, std::move(other.m_err));
+          au::construct_at(std::addressof(m_err), std::move(other.m_err));
         m_is_ok = other.m_is_ok;
       }
       return *this;
@@ -609,13 +609,13 @@ public:
     AU_IMPLICIT constexpr ResultT(const std::expected<void, E> &exp) : m_is_ok(exp.has_value())
     {
       // SAFETY: construction sets m_is_ok and builds m_err if it is false.
-      AU_UNSAFE if (!m_is_ok) au::construct_at(&m_err, exp.error());
+      AU_UNSAFE if (!m_is_ok) au::construct_at(std::addressof(m_err), exp.error());
     }
 
     AU_IMPLICIT constexpr ResultT(std::expected<void, E> &&exp) : m_is_ok(exp.has_value())
     {
       // SAFETY: construction sets m_is_ok and builds m_err if it is false.
-      AU_UNSAFE if (!m_is_ok) au::construct_at(&m_err, std::move(exp.error()));
+      AU_UNSAFE if (!m_is_ok) au::construct_at(std::addressof(m_err), std::move(exp.error()));
     }
 
     AU_IMPLICIT [[nodiscard]] constexpr operator std::expected<void, E>() const &
@@ -641,7 +641,7 @@ public:
       AU_UNSAFE if (!m_is_ok)
       {
         if constexpr (!std::is_trivially_destructible_v<E>)
-          au::destroy_at(&m_err);
+          au::destroy_at(std::addressof(m_err));
       }
     }
 
@@ -937,13 +937,13 @@ public:
     [[nodiscard]] auto operator->() -> T *
     {
       // SAFETY: as for operator*.
-      AU_UNSAFE return &m_mutex.m_value;
+      AU_UNSAFE return std::addressof(m_mutex.m_value);
     }
 
     [[nodiscard]] auto operator->() const -> const T *
     {
       // SAFETY: as for operator*.
-      AU_UNSAFE return &m_mutex.m_value;
+      AU_UNSAFE return std::addressof(m_mutex.m_value);
     }
 
 private:

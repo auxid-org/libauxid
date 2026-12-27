@@ -1677,7 +1677,7 @@ public:
       if (opt.has_value())
       {
         // SAFETY: no value is alive yet; m_has_value is set right after.
-        AU_UNSAFE au::construct_at(&m_val, *opt);
+        AU_UNSAFE au::construct_at(std::addressof(m_val), *opt);
         m_has_value = true;
       }
     }
@@ -1687,7 +1687,7 @@ public:
       if (opt.has_value())
       {
         // SAFETY: no value is alive yet; m_has_value is set right after.
-        AU_UNSAFE au::construct_at(&m_val, std::move(*opt));
+        AU_UNSAFE au::construct_at(std::addressof(m_val), std::move(*opt));
         m_has_value = true;
       }
     }
@@ -1711,7 +1711,7 @@ public:
       if (other.m_has_value)
       {
         // SAFETY: other holds a value, and none is alive here yet.
-        AU_UNSAFE au::construct_at(&m_val, other.m_val);
+        AU_UNSAFE au::construct_at(std::addressof(m_val), other.m_val);
         m_has_value = true;
       }
     }
@@ -1721,7 +1721,7 @@ public:
       if (other.m_has_value)
       {
         // SAFETY: other holds a value, and none is alive here yet.
-        AU_UNSAFE au::construct_at(&m_val, std::move(other.m_val));
+        AU_UNSAFE au::construct_at(std::addressof(m_val), std::move(other.m_val));
         m_has_value = true;
       }
     }
@@ -1754,7 +1754,7 @@ public:
           }
           else
           {
-            au::construct_at(&m_val, other.m_val);
+            au::construct_at(std::addressof(m_val), other.m_val);
             m_has_value = true;
           }
         }
@@ -1779,7 +1779,7 @@ public:
           }
           else
           {
-            au::construct_at(&m_val, std::move(other.m_val));
+            au::construct_at(std::addressof(m_val), std::move(other.m_val));
             m_has_value = true;
           }
         }
@@ -1833,7 +1833,7 @@ public:
       if (!m_has_value)
         panic("Option::operator-> on None");
       // SAFETY: checked above.
-      AU_UNSAFE return &m_val;
+      AU_UNSAFE return std::addressof(m_val);
     }
 
     constexpr auto operator->() const -> const T *
@@ -1841,7 +1841,7 @@ public:
       if (!m_has_value)
         panic("Option::operator-> on None");
       // SAFETY: checked above.
-      AU_UNSAFE return &m_val;
+      AU_UNSAFE return std::addressof(m_val);
     }
 
     constexpr auto unwrap(std::source_location loc = std::source_location::current()) & -> T &
@@ -1907,7 +1907,7 @@ public:
         if constexpr (!std::is_trivially_destructible_v<T>)
         {
           // SAFETY: checked above; m_has_value is cleared below.
-          AU_UNSAFE au::destroy_at(&m_val);
+          AU_UNSAFE au::destroy_at(std::addressof(m_val));
         }
         m_has_value = false;
       }
@@ -2775,7 +2775,7 @@ public:
       else
       {
         // SAFETY: the buffer was reserved for other.m_size elements, and none is alive yet.
-        AU_UNSAFE for (size_type i = 0; i < other.m_size; ++i) au::construct_at(&m_data[i], other.m_data[i]);
+        AU_UNSAFE for (size_type i = 0; i < other.m_size; ++i) au::construct_at(std::addressof(m_data[i]), other.m_data[i]);
         m_size = other.m_size;
       }
     }
@@ -2804,7 +2804,7 @@ public:
         else
         {
           // SAFETY: the buffer was reserved for other.m_size elements, and none is alive yet.
-          AU_UNSAFE for (size_type i = 0; i < other.m_size; ++i) au::construct_at(&m_data[i], other.m_data[i]);
+          AU_UNSAFE for (size_type i = 0; i < other.m_size; ++i) au::construct_at(std::addressof(m_data[i]), other.m_data[i]);
           m_size = other.m_size;
         }
       }
@@ -2832,12 +2832,12 @@ public:
         AU_UNSAFE T value(std::forward<Args>(args)...);
         grow();
         // SAFETY: m_size < m_capacity after grow().
-        AU_UNSAFE au::construct_at(&m_data[m_size], std::move(value));
+        AU_UNSAFE au::construct_at(std::addressof(m_data[m_size]), std::move(value));
       }
       else
       {
         // SAFETY: m_size < m_capacity.
-        AU_UNSAFE au::construct_at(&m_data[m_size], std::forward<Args>(args)...);
+        AU_UNSAFE au::construct_at(std::addressof(m_data[m_size]), std::forward<Args>(args)...);
       }
       // SAFETY: the element just built.
       AU_UNSAFE return m_data[m_size++];
@@ -2870,7 +2870,7 @@ public:
         --m_size;
         if constexpr (!std::is_trivially_destructible_v<T>)
           // SAFETY: m_size was just lowered, so this was the last live element.
-          AU_UNSAFE au::destroy_at(&m_data[m_size]);
+          AU_UNSAFE au::destroy_at(std::addressof(m_data[m_size]));
       }
     }
 
@@ -2884,7 +2884,7 @@ public:
       if constexpr (!std::is_trivially_destructible_v<T>)
       {
         // SAFETY: the first m_size elements are alive.
-        AU_UNSAFE for (size_type i = 0; i < m_size; ++i) au::destroy_at(&m_data[i]);
+        AU_UNSAFE for (size_type i = 0; i < m_size; ++i) au::destroy_at(std::addressof(m_data[i]));
       }
       m_size = 0;
     }
@@ -2917,13 +2917,13 @@ public:
         if (new_size > m_capacity)
           reserve_at_least(new_size);
         // SAFETY: the capacity is at least new_size, and these elements are not alive yet.
-        AU_UNSAFE for (size_type i = m_size; i < new_size; ++i) au::construct_at(&m_data[i]);
+        AU_UNSAFE for (size_type i = m_size; i < new_size; ++i) au::construct_at(std::addressof(m_data[i]));
       }
       else if (new_size < m_size)
       {
         // SAFETY: the first m_size elements are alive.
         AU_UNSAFE if constexpr (!std::is_trivially_destructible_v<T>) for (size_type i = new_size; i < m_size; ++i)
-            au::destroy_at(&m_data[i]);
+            au::destroy_at(std::addressof(m_data[i]));
       }
       m_size = new_size;
     }
@@ -2941,13 +2941,13 @@ public:
       if (new_size > m_size)
       {
         // SAFETY: the capacity is at least new_size, and these elements are not alive yet.
-        AU_UNSAFE for (size_type i = m_size; i < new_size; ++i) au::construct_at(&m_data[i], fill_val);
+        AU_UNSAFE for (size_type i = m_size; i < new_size; ++i) au::construct_at(std::addressof(m_data[i]), fill_val);
       }
       else if (new_size < m_size)
       {
         // SAFETY: the first m_size elements are alive.
         AU_UNSAFE if constexpr (!std::is_trivially_destructible_v<T>) for (size_type i = new_size; i < m_size; ++i)
-            au::destroy_at(&m_data[i]);
+            au::destroy_at(std::addressof(m_data[i]));
       }
       m_size = new_size;
     }
@@ -3168,8 +3168,8 @@ private:
         {
           for (size_type i = 0; i < m_size; ++i)
           {
-            au::construct_at(&new_data[i], std::move(m_data[i]));
-            au::destroy_at(&m_data[i]);
+            au::construct_at(std::addressof(new_data[i]), std::move(m_data[i]));
+            au::destroy_at(std::addressof(m_data[i]));
           }
         }
         // SAFETY: m_data came from m_allocator with this size, and nothing uses it any more.
