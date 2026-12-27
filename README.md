@@ -231,7 +231,7 @@ WebAssembly builds use pthreads by default, so pages that load them must be cros
 
 The library is static unless you pass `-DAuxid_BUILD_SHARED=ON`. CI tests the shared build on Windows only. On Linux the test suite doesn't link against it yet, and WebAssembly doesn't support it.
 
-The C++ standard library's own checks are on in `libauxid` and in every target that links it: with libc++ and libstdc++, an index out of range or `*` on an empty `std::optional` stops the program instead of being undefined behavior. Pass `-DAUXID_STDLIB_HARDENING=OFF` to turn them off. `libauxid-core` and Microsoft's library aren't covered.
+The C++ standard library's own checks are on in `libauxid` and in every target that links it: an index out of range or `*` on an empty `std::optional` stops the program instead of being undefined behavior. Pass `-DAUXID_STDLIB_HARDENING=OFF` to turn them off. `libauxid-core` isn't covered.
 
 Arithmetic that C++ leaves undefined, such as signed overflow and division by zero, stops the program in the same targets, and the compiler may not remove a loop that never ends (`-fno-finite-loops`). On Linux, a function with large variables also stops at the end of the stack instead of skipping its guard page (`-fstack-clash-protection`). On macOS, where Clang can't do that, the compiler refuses a function whose frame is larger than that page (`-Wframe-larger-than=16384`, as an error), so keep large buffers in a `Vec`. Sanitizer builds don't have that limit. `-DAUXID_CHECKED_ARITHMETIC=OFF` turns all of these off.
 

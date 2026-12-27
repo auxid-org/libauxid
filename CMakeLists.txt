@@ -9,7 +9,7 @@
 
 cmake_minimum_required(VERSION 3.28)
 
-project(Auxid VERSION 0.15.9 LANGUAGES C CXX)
+project(Auxid VERSION 0.15.10 LANGUAGES C CXX)
 
 enable_testing()
 
@@ -54,7 +54,7 @@ endif()
 # The C++ standard library's own checks stop the program at an index out of range, or at * on
 # an empty optional, instead of leaving it undefined. Not for libauxid-core, because a failed
 # check may call a function that a freestanding environment does not provide.
-option(AUXID_STDLIB_HARDENING "Build libauxid and its users with libc++ or libstdc++ checks turned on" ON)
+option(AUXID_STDLIB_HARDENING "Build libauxid and its users with the checks of the C++ standard library turned on" ON)
 
 # C++ leaves signed overflow, division by zero, shifts that are too far and conversions from
 # floating point that do not fit undefined. This stops the program there with a trap instruction

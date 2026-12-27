@@ -70,7 +70,11 @@ endforeach()
 add_executable(Stops "cpp/stops/main.cpp")
 target_link_libraries(Stops PRIVATE libauxid)
 set_target_properties(Stops PROPERTIES CXX_SCAN_FOR_MODULES ON)
-foreach(what IN ITEMS panic abort)
+set(auxid_stops panic abort)
+if(AUXID_STDLIB_HARDENING)
+    list(APPEND auxid_stops vector span array string_view)
+endif()
+foreach(what IN LISTS auxid_stops)
     add_test(NAME Stops-${what} COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:Stops>" "-DWHAT=${what}" "-DEMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cpp/stops/run.cmake")
