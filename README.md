@@ -28,6 +28,22 @@ Auxid is young. Its versions still start with 0, and a new one can change the AP
 
 ## Quick start
 
+### Linking
+
+Libraries built on Auxid can have three interfaces. Which one a program uses depends on its compiler:
+
+| Compiler of the program | Interface |
+| --- | --- |
+| Clang 21 or newer (22 on Windows), with C++20 or newer | C++ modules, such as `import impaws;` |
+| Any other C++ compiler, with C++17 or newer | A header-only wrapper in standard C++, such as `impaws.hpp` |
+| Any C compiler, with C99 or newer | A plain C header, such as `impaws.h` |
+
+The modules are the first choice, because [Auxid's validator](https://github.com/auxid-org/auxid-cli) can check the code that uses them. The two headers use the library as a shared library with a C API, so the program's compiler and C++ standard don't have to match the ones it was built with. [Impaws](https://github.com/auxid-org/impaws), [IANet](https://github.com/auxid-org/ianet) and [IAUSB](https://github.com/auxid-org/iausb) have all three.
+
+Auxid itself is what such libraries are written with, so it only has the modules: `import auxid;`, linked with `libauxid`, or with [`libauxid-core`](#without-an-operating-system-libauxid-core) where there is no operating system. [docs/C-API.md](docs/C-API.md) shows how to give your own library a C API, which is also what the C++ wrappers are built on.
+
+### A first program
+
 You need CMake 3.28 or newer and Clang or Clang-CL 21 or newer. A new release of Auxid can ask for a newer one. On Windows, the newest Visual Studio needs Clang 22 or newer. GCC and Microsoft's `cl` aren't supported, but on Windows, code built with Clang links with the same Windows libraries. With Clang-CL, use Ninja and CMake 4.4 or newer, because CMake can't build modules for it from Visual Studio projects.
 
 ```cmake
